@@ -97,13 +97,23 @@
       width: 10px;
       height: 10px;
       border-radius: 9999px;
-      border: 1px solid rgba(59, 53, 46, 0.28);
+      border: 1px solid rgba(59, 53, 46, 0.3);
       flex-shrink: 0;
     }
 
     .toast-bar {
       background-color: #3b352e;
       color: #f2ede6;
+    }
+
+    /* 手機版橫向快選列隱藏捲軸美化 */
+    .tabs-scroll::-webkit-scrollbar {
+      height: 4px;
+    }
+
+    .tabs-scroll::-webkit-scrollbar-thumb {
+      background-color: var(--border-strong);
+      border-radius: 9999px;
     }
   </style>
 </head>
@@ -114,7 +124,7 @@
       <div>
         <h1 class="text-xl sm:text-2xl font-semibold tracking-tight">日本女團自訂宮格調查</h1>
         <p class="text-xs sm:text-sm mt-0.5" style="color: var(--ink-secondary);">
-          支援 3～18 宮格、三種玩法、按期別篩選與 PNG 圖片匯出
+          支援 3～18 宮格、三種玩法、依團體／期別篩選與 PNG 圖片匯出
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -137,7 +147,7 @@
           </label>
           <span id="groupRosterInfo" class="text-xs" style="color: var(--ink-muted);"></span>
         </div>
-        <select id="groupSelect" class="w-full matte-sub rounded-xl px-3.5 py-2.5 text-sm outline-none"></select>
+        <select id="groupSelect" class="w-full matte-sub rounded-xl px-3.5 py-2.5 text-base sm:text-sm outline-none"></select>
       </div>
 
       <!-- ② 選擇玩法模式 -->
@@ -180,7 +190,7 @@
   <div id="pickerModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-5" style="background: rgba(45, 39, 32, 0.45);">
     <div class="matte-card w-full max-w-2xl rounded-2xl p-4 sm:p-5 flex flex-col gap-3 max-h-[88vh]">
       <!-- 彈窗標題 -->
-      <div class="flex items-start justify-between gap-2">
+      <div class="flex items-start justify-between gap-2 shrink-0">
         <div class="min-w-0">
           <h3 id="modalPrompt" class="text-sm sm:text-base font-semibold leading-snug"></h3>
           <p class="text-xs mt-0.5" style="color: var(--ink-muted);">可直接點選成員，或自由決定是否上傳此格照片</p>
@@ -189,7 +199,7 @@
       </div>
 
       <!-- 搜尋列與照片操作 -->
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
         <input
           id="modalSearch"
           type="text"
@@ -209,19 +219,19 @@
       </div>
 
       <!-- 照片預覽（僅在有上傳照片時顯示） -->
-      <div id="modalPhotoPreviewWrap" class="hidden flex items-center gap-2.5 rounded-xl p-2 border" style="border-color: var(--border); background: var(--bg-soft);">
+      <div id="modalPhotoPreviewWrap" class="hidden flex items-center gap-2.5 rounded-xl p-2 border shrink-0" style="border-color: var(--border); background: var(--bg-soft);">
         <img id="modalPhotoPreview" src="" alt="已上傳照片預覽" class="w-11 h-11 rounded-lg object-cover border" style="border-color: var(--border);" />
         <span class="text-xs" style="color: var(--ink-secondary);">已套用此格照片（匯出 PNG 時會一併繪製）</span>
       </div>
 
-      <!-- 期別快速篩選列 -->
-      <div id="modalGenTabs" class="hidden flex flex-wrap gap-1.5"></div>
+      <!-- 快速篩選列（全部模式依團體切換；單一團體模式依期別／狀態切換） -->
+      <div id="modalGenTabs" class="hidden tabs-scroll flex items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible shrink-0"></div>
 
       <!-- 成員候選清單 -->
-      <div id="modalList" class="overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1 flex-1 min-h-[160px]"></div>
+      <div id="modalList" class="overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1 flex-1 min-h-[180px]"></div>
 
       <!-- 自訂成員名稱 -->
-      <div class="flex items-center gap-2 pt-2 border-t" style="border-color: var(--border);">
+      <div class="flex items-center gap-2 pt-2 border-t shrink-0" style="border-color: var(--border);">
         <input
           id="modalCustomName"
           type="text"
@@ -238,7 +248,7 @@
   <!-- 匯出圖片預覽彈窗（相容 iOS Safari 與 LINE/IG/Threads 內建瀏覽器） -->
   <div id="exportModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5" style="background: rgba(45, 39, 32, 0.55);">
     <div class="matte-card w-full max-w-2xl rounded-2xl p-4 sm:p-5 flex flex-col gap-3 max-h-[90vh]">
-      <div class="flex items-start justify-between gap-2">
+      <div class="flex items-start justify-between gap-2 shrink-0">
         <div class="min-w-0">
           <h3 class="text-sm sm:text-base font-semibold leading-snug">匯出圖片預覽</h3>
           <p class="text-xs mt-0.5" style="color: var(--ink-secondary);">
@@ -249,7 +259,7 @@
       </div>
 
       <!-- 內建瀏覽器提醒（偵測到 LINE / IG / Threads 等 WebView 時顯示） -->
-      <div id="exportInAppWarn" class="hidden rounded-xl px-3 py-2 text-xs leading-relaxed border" style="background-color: #ebe0cf; border-color: #c7b193; color: #5c4934;">
+      <div id="exportInAppWarn" class="hidden rounded-xl px-3 py-2 text-xs leading-relaxed border shrink-0" style="background-color: #ebe0cf; border-color: #c7b193; color: #5c4934;">
         偵測到目前是 App 內建瀏覽器，直接點下載可能會卡住。建議直接<strong>長按下方圖片儲存到相簿</strong>，或點選選單「以預設瀏覽器開啟（Safari）」。
       </div>
 
@@ -265,7 +275,7 @@
       </div>
 
       <!-- 儲存與下載操作列 -->
-      <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+      <div class="flex flex-wrap items-center justify-end gap-2 pt-1 shrink-0">
         <button id="btnExportShare" type="button" class="hidden matte-primary px-4 py-2 rounded-xl text-xs sm:text-sm font-medium">
           分享／儲存到相簿
         </button>
@@ -280,7 +290,7 @@
     (() => {
       "use strict";
 
-      // 應援色色票（明確區分水藍與藍，並補齊黑、淺粉紅、波多爾紅、冰綠）
+      // 應援色色票（區分水藍與藍，並補齊黑、淺粉紅、波多爾紅、冰綠與金屬光澤銀）
       const COLOR_META = {
         pink: { label: "粉紅", hex: "#d89aa7" },
         lightpink: { label: "淺粉紅", hex: "#ecc5d0" },
@@ -294,6 +304,11 @@
         blue: { label: "藍", hex: "#4d6d96" },
         purple: { label: "紫", hex: "#9482ab" },
         white: { label: "白", hex: "#f1eee8" },
+        silver: {
+          label: "銀",
+          hex: "#c0c0c0",
+          gradient: "linear-gradient(135deg, #f5f6f8 0%, #c8ccd0 42%, #8e949c 78%, #d6dade 100%)"
+        },
         black: { label: "黑", hex: "#3c3935" }
       };
 
@@ -388,6 +403,7 @@
 
       const GRID_SIZES = [3, 6, 9, 12, 15, 18];
 
+      // 建立成員物件的輔助函式
       function m(name, group, colors = [], status = "active", statusNote = "", formerGroup = "") {
         return {
           name,
@@ -436,7 +452,7 @@
         m("山内咲奈", "SWEET STEADY", ["yellow"]),
 
         m("高梨ゆな", "MORE STAR", ["lightblue"]),
-        m("中山こはく", "MORE STAR", ["white"]),
+        m("中山こはく", "MORE STAR", ["silver"]),
         m("新井心菜", "MORE STAR", ["orange"]),
         m("遠藤まりん", "MORE STAR", ["blue"]),
         m("笹原なな花", "MORE STAR", ["yellow"]),
@@ -781,12 +797,22 @@
         size: 9,
         answers: {}, // key: `${modeId}_${index}` -> { name, group, colors, status, statusNote, photoDataUrl? }
         activeCellIndex: null,
-        modalGenFilter: "ALL",
+        modalFilter: "ALL",
         exportBlob: null,
         exportBlobUrl: "",
         exportDataUrl: "",
         exportFilename: "oshi_grid.png"
       };
+
+      // 安全跳脫 HTML 字元（避免自訂輸入名字含特殊符號時影響版面）
+      function escapeHtml(raw) {
+        return String(raw || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
 
       function notify(msg) {
         el.toast.textContent = msg;
@@ -803,6 +829,7 @@
         return `${state.modeId}_${index}`;
       }
 
+      // 依資料庫出現順序取得所有不重複團體清單（含 formerGroup）
       function getGroupList() {
         const list = [];
         MEMBERS.forEach((person) => {
@@ -817,13 +844,15 @@
         return MEMBERS.filter((x) => x.group === groupName || x.formerGroup === groupName);
       }
 
+      // 繪製應援色圓點（支援單色 hex 與銀色金屬光澤 gradient）
       function renderColorDots(colors) {
         if (!Array.isArray(colors) || colors.length === 0) return "";
         return colors
           .map((c) => {
             const meta = COLOR_META[c];
             if (!meta) return "";
-            return `<span class="swatch-dot" title="${meta.label}" style="background:${meta.hex};"></span>`;
+            const bg = meta.gradient || meta.hex;
+            return `<span class="swatch-dot" title="${meta.label}" style="background:${bg};"></span>`;
           })
           .filter(Boolean)
           .join("");
@@ -927,7 +956,7 @@
           const top = document.createElement("div");
           top.className = "flex items-start justify-between gap-1 sm:gap-2 w-full";
           top.innerHTML = `
-            <span class="text-[10px] sm:text-xs font-semibold leading-tight sm:leading-snug break-words" style="color: var(--ink-secondary);">${prompt}</span>
+            <span class="text-[10px] sm:text-xs font-semibold leading-tight sm:leading-snug break-words" style="color: var(--ink-secondary);">${escapeHtml(prompt)}</span>
             <span class="text-[9px] sm:text-[11px] font-medium shrink-0" style="color: var(--ink-muted);">${String(i + 1).padStart(2, "0")}</span>
           `;
           cell.appendChild(top);
@@ -941,7 +970,7 @@
 
             const nameRow = document.createElement("div");
             nameRow.className = "flex items-center gap-1 sm:gap-1.5 flex-wrap";
-            nameRow.innerHTML = `<span class="text-xs sm:text-base font-semibold leading-tight break-all sm:truncate">${ans.name}</span>${renderColorDots(ans.colors)}`;
+            nameRow.innerHTML = `<span class="text-xs sm:text-base font-semibold leading-tight break-all sm:truncate">${escapeHtml(ans.name)}</span>${renderColorDots(ans.colors)}`;
             info.appendChild(nameRow);
 
             const sub = buildSubtitle(ans);
@@ -995,7 +1024,7 @@
 
       function openModal(cellIdx) {
         state.activeCellIndex = cellIdx;
-        state.modalGenFilter = "ALL";
+        state.modalFilter = "ALL";
         const mode = getCurrentMode();
         el.modalPrompt.textContent = `${String(cellIdx + 1).padStart(2, "0")}｜${mode.prompts[cellIdx] || "選擇成員"}`;
         el.modalSearch.value = "";
@@ -1011,7 +1040,7 @@
         state.activeCellIndex = null;
       }
 
-      // 取得成員期別分類標籤（用於彈窗按期別分組）
+      // 取得成員期別分類標籤（用於單一團體模式按期別分組）
       function extractGenLabel(person) {
         const note = person.statusNote || "";
         const match = note.match(/(Team 8|選秀\d+期生|\d+期生)/);
@@ -1038,7 +1067,7 @@
         left.className = "min-w-0";
         const stText = person.status && person.status !== "active" ? ` · ${STATUS_LABEL[person.status]}` : "";
         const noteText = person.statusNote ? ` · ${person.statusNote}` : "";
-        left.innerHTML = `<div class="text-xs sm:text-sm font-medium truncate">${person.name}</div><div class="text-[11px] truncate" style="color: var(--ink-muted);">${person.group}${noteText}${stText}</div>`;
+        left.innerHTML = `<div class="text-xs sm:text-sm font-medium truncate">${escapeHtml(person.name)}</div><div class="text-[11px] truncate" style="color: var(--ink-muted);">${escapeHtml(person.group + noteText + stText)}</div>`;
         btn.appendChild(left);
 
         if (person.colors.length > 0) {
@@ -1073,35 +1102,51 @@
             })
           : base;
 
-        // 依期別（或現役／畢業狀態）將候選成員分組
+        const isAllGroups = state.group === "ALL";
+        const groupOrder = getGroupList();
         const groups = new Map();
+
         filtered.forEach((person) => {
-          const gen = extractGenLabel(person);
-          const groupKey = gen || (person.status === "active" ? "現役成員" : "畢業／脫退／被辭退成員");
+          let groupKey = "";
+          if (isAllGroups) {
+            // 全部收錄團體模式：依「團體名稱」分類，不跨團混排期別
+            groupKey = person.group || "其他";
+          } else {
+            // 單一團體模式：若該團有期別／Team 8 資料則依期別分類，否則依現役／畢業等狀態分類
+            const gen = extractGenLabel(person);
+            groupKey = gen || (person.status === "active" ? "現役成員" : "畢業／脫退／被辭退成員");
+          }
           if (!groups.has(groupKey)) groups.set(groupKey, []);
           groups.get(groupKey).push(person);
         });
 
         const sortedKeys = Array.from(groups.keys()).sort((a, b) => {
+          if (isAllGroups) {
+            const idxA = groupOrder.indexOf(a);
+            const idxB = groupOrder.indexOf(b);
+            const safeA = idxA === -1 ? 999 : idxA;
+            const safeB = idxB === -1 ? 999 : idxB;
+            return safeA !== safeB ? safeA - safeB : a.localeCompare(b, "zh-Hant");
+          }
           const rankDiff = genSortRank(a) - genSortRank(b);
           return rankDiff !== 0 ? rankDiff : a.localeCompare(b, "zh-Hant");
         });
 
-        if (state.modalGenFilter !== "ALL" && !sortedKeys.includes(state.modalGenFilter)) {
-          state.modalGenFilter = "ALL";
+        if (state.modalFilter !== "ALL" && !sortedKeys.includes(state.modalFilter)) {
+          state.modalFilter = "ALL";
         }
 
-        // 建立上方期別／狀態快選篩選按鈕
+        // 建立上方快選篩選按鈕
         el.modalGenTabs.innerHTML = "";
         if (sortedKeys.length > 1) {
           el.modalGenTabs.classList.remove("hidden");
 
           const allBtn = document.createElement("button");
           allBtn.type = "button";
-          allBtn.className = `matte-btn px-2.5 py-1 rounded-lg text-[11px] font-medium ${state.modalGenFilter === "ALL" ? "chip-active" : ""}`;
+          allBtn.className = `matte-btn px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 ${state.modalFilter === "ALL" ? "chip-active" : ""}`;
           allBtn.textContent = `全部（${filtered.length}）`;
           allBtn.addEventListener("click", () => {
-            state.modalGenFilter = "ALL";
+            state.modalFilter = "ALL";
             renderModalList();
           });
           el.modalGenTabs.appendChild(allBtn);
@@ -1110,10 +1155,10 @@
             const count = groups.get(key).length;
             const tabBtn = document.createElement("button");
             tabBtn.type = "button";
-            tabBtn.className = `matte-btn px-2.5 py-1 rounded-lg text-[11px] font-medium ${state.modalGenFilter === key ? "chip-active" : ""}`;
+            tabBtn.className = `matte-btn px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 ${state.modalFilter === key ? "chip-active" : ""}`;
             tabBtn.textContent = `${key}（${count}）`;
             tabBtn.addEventListener("click", () => {
-              state.modalGenFilter = key;
+              state.modalFilter = key;
               renderModalList();
             });
             el.modalGenTabs.appendChild(tabBtn);
@@ -1134,14 +1179,14 @@
           return;
         }
 
-        const displayKeys = state.modalGenFilter === "ALL" ? sortedKeys : [state.modalGenFilter];
+        const displayKeys = state.modalFilter === "ALL" ? sortedKeys : [state.modalFilter];
         displayKeys.forEach((key) => {
           const list = groups.get(key) || [];
           const sectionHeader = document.createElement("div");
           sectionHeader.className = "col-span-full flex items-center justify-between pt-2 first:pt-0 pb-0.5 text-[11px] font-semibold border-b";
           sectionHeader.style.color = "var(--ink-secondary)";
           sectionHeader.style.borderColor = "var(--border)";
-          sectionHeader.innerHTML = `<span>${key}</span><span>${list.length} 人</span>`;
+          sectionHeader.innerHTML = `<span>${escapeHtml(key)}</span><span>${list.length} 人</span>`;
           el.modalList.appendChild(sectionHeader);
 
           list.forEach((person) => {
@@ -1258,7 +1303,7 @@
         revokeExportBlobUrl();
       }
 
-      // 匯出高解析度 PNG 圖片（改以預覽彈窗呈現，支援長按儲存、系統分享與 Blob 下載）
+      // 匯出高解析度 PNG 圖片（預覽彈窗呈現，支援長按儲存、系統分享與 Blob 下載）
       async function exportPng() {
         el.btnExportPng.disabled = true;
         const originalText = el.btnExportPng.textContent;
@@ -1333,7 +1378,7 @@
               ctx.font = '600 20px "Noto Sans TC", "Inter", sans-serif';
               ctx.fillText(ans.name, x + 16, y + 92, textMaxW);
 
-              // 應援色圓點（僅在有官方色時繪製）
+              // 應援色圓點（銀色改繪製金屬光澤漸層）
               if (Array.isArray(ans.colors) && ans.colors.length > 0) {
                 let dotX = x + 22;
                 const dotY = y + 114;
@@ -1342,9 +1387,18 @@
                   if (!meta) return;
                   ctx.beginPath();
                   ctx.arc(dotX, dotY, 6, 0, Math.PI * 2);
-                  ctx.fillStyle = meta.hex;
+                  if (colKey === "silver") {
+                    const grad = ctx.createLinearGradient(dotX - 6, dotY - 6, dotX + 6, dotY + 6);
+                    grad.addColorStop(0, "#f5f6f8");
+                    grad.addColorStop(0.42, "#c8ccd0");
+                    grad.addColorStop(0.78, "#8e949c");
+                    grad.addColorStop(1, "#d6dade");
+                    ctx.fillStyle = grad;
+                  } else {
+                    ctx.fillStyle = meta.hex;
+                  }
                   ctx.fill();
-                  ctx.strokeStyle = "rgba(59, 53, 46, 0.3)";
+                  ctx.strokeStyle = "rgba(59, 53, 46, 0.32)";
                   ctx.lineWidth = 1;
                   ctx.stroke();
                   dotX += 18;
@@ -1428,6 +1482,7 @@
       // 事件綁定
       el.groupSelect.addEventListener("change", () => {
         state.group = el.groupSelect.value;
+        state.modalFilter = "ALL";
         updateGroupRosterInfo();
         renderBoard();
       });
