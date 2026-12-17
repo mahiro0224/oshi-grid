@@ -157,19 +157,19 @@
     </section>
 
     <!-- 宮格預覽畫布區 -->
-    <main class="matte-card rounded-2xl p-4 sm:p-6 space-y-4">
-      <div class="flex flex-wrap items-end justify-between gap-2 border-b pb-3" style="border-color: var(--border);">
+    <main class="matte-card rounded-2xl p-3 sm:p-6 space-y-3 sm:space-y-4">
+      <div class="flex flex-wrap items-end justify-between gap-2 border-b pb-2.5 sm:pb-3" style="border-color: var(--border);">
         <div>
-          <h2 id="boardTitle" class="text-base sm:text-lg font-semibold"></h2>
-          <p class="text-xs mt-0.5" style="color: var(--ink-secondary);">
+          <h2 id="boardTitle" class="text-sm sm:text-lg font-semibold"></h2>
+          <p class="text-[11px] sm:text-xs mt-0.5" style="color: var(--ink-secondary);">
             點擊任一格子挑選成員，照片為自由選填（可手動上傳）
           </p>
         </div>
         <div id="progressText" class="text-xs font-medium" style="color: var(--ink-muted);">已完成 0 / 9</div>
       </div>
 
-      <!-- 動態宮格 -->
-      <div id="surveyGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+      <!-- 動態宮格：手機與電腦皆維持 3 欄並排（3×N） -->
+      <div id="surveyGrid" class="grid grid-cols-3 gap-1.5 sm:gap-3"></div>
     </main>
 
     <!-- 提示訊息條 -->
@@ -194,7 +194,7 @@
           id="modalSearch"
           type="text"
           placeholder="搜尋成員、團體或期別..."
-          class="flex-1 min-w-[160px] matte-sub rounded-xl px-3 py-2 text-xs sm:text-sm outline-none"
+          class="w-full sm:flex-1 sm:min-w-[160px] matte-sub rounded-xl px-3 py-2 text-base sm:text-sm outline-none"
         />
         <label class="matte-btn px-3 py-2 rounded-xl text-xs font-medium cursor-pointer shrink-0">
           上傳照片（選填）
@@ -226,7 +226,7 @@
           id="modalCustomName"
           type="text"
           placeholder="找不到名單？直接輸入自訂成員名字..."
-          class="flex-1 matte-sub rounded-xl px-3 py-2 text-xs sm:text-sm outline-none"
+          class="flex-1 min-w-0 matte-sub rounded-xl px-3 py-2 text-base sm:text-sm outline-none"
         />
         <button id="btnModalApplyCustom" type="button" class="matte-primary px-3.5 py-2 rounded-xl text-xs font-medium shrink-0">
           直接填入
@@ -871,32 +871,32 @@
 
           const cell = document.createElement("button");
           cell.type = "button";
-          cell.className = "grid-cell rounded-2xl p-3.5 text-left flex flex-col justify-between min-h-[112px] gap-2";
+          cell.className = "grid-cell rounded-xl sm:rounded-2xl p-2 sm:p-3.5 text-left flex flex-col justify-between min-h-[90px] sm:min-h-[112px] gap-1.5 sm:gap-2 min-w-0 overflow-hidden";
 
           const top = document.createElement("div");
-          top.className = "flex items-start justify-between gap-2 w-full";
+          top.className = "flex items-start justify-between gap-1 sm:gap-2 w-full";
           top.innerHTML = `
-            <span class="text-xs font-semibold leading-snug" style="color: var(--ink-secondary);">${prompt}</span>
-            <span class="text-[11px] font-medium shrink-0" style="color: var(--ink-muted);">${String(i + 1).padStart(2, "0")}</span>
+            <span class="text-[10px] sm:text-xs font-semibold leading-tight sm:leading-snug break-words" style="color: var(--ink-secondary);">${prompt}</span>
+            <span class="text-[9px] sm:text-[11px] font-medium shrink-0" style="color: var(--ink-muted);">${String(i + 1).padStart(2, "0")}</span>
           `;
           cell.appendChild(top);
 
           const bottom = document.createElement("div");
-          bottom.className = "flex items-end justify-between gap-2.5 w-full mt-auto";
+          bottom.className = "flex items-end justify-between gap-1 sm:gap-2.5 w-full mt-auto min-w-0";
 
           if (ans && ans.name) {
             const info = document.createElement("div");
-            info.className = "min-w-0 flex-1 space-y-1";
+            info.className = "min-w-0 flex-1 space-y-0.5 sm:space-y-1";
 
             const nameRow = document.createElement("div");
-            nameRow.className = "flex items-center gap-1.5 flex-wrap";
-            nameRow.innerHTML = `<span class="text-sm sm:text-base font-semibold truncate">${ans.name}</span>${renderColorDots(ans.colors)}`;
+            nameRow.className = "flex items-center gap-1 sm:gap-1.5 flex-wrap";
+            nameRow.innerHTML = `<span class="text-xs sm:text-base font-semibold leading-tight break-all sm:truncate">${ans.name}</span>${renderColorDots(ans.colors)}`;
             info.appendChild(nameRow);
 
             const sub = buildSubtitle(ans);
             if (sub) {
               const subEl = document.createElement("div");
-              subEl.className = "text-[11px] truncate";
+              subEl.className = "text-[9px] sm:text-[11px] truncate";
               subEl.style.color = "var(--ink-muted)";
               subEl.textContent = sub;
               info.appendChild(subEl);
@@ -908,15 +908,15 @@
               const img = document.createElement("img");
               img.src = ans.photoDataUrl;
               img.alt = ans.name;
-              img.className = "w-12 h-12 rounded-xl object-cover shrink-0 border";
+              img.className = "w-7 h-7 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl object-cover shrink-0 border";
               img.style.borderColor = "var(--border)";
               bottom.appendChild(img);
             }
           } else {
             const emptyEl = document.createElement("div");
-            emptyEl.className = "text-xs";
+            emptyEl.className = "text-[10px] sm:text-xs";
             emptyEl.style.color = "var(--ink-muted)";
-            emptyEl.textContent = "點擊選擇成員";
+            emptyEl.textContent = "點擊選擇";
             bottom.appendChild(emptyEl);
           }
 
@@ -953,7 +953,6 @@
         syncModalPhotoPreview();
         renderModalList();
         el.pickerModal.classList.remove("hidden");
-        el.modalSearch.focus();
       }
 
       function closeModal() {
