@@ -235,6 +235,47 @@
     </div>
   </div>
 
+  <!-- 匯出圖片預覽彈窗（相容 iOS Safari 與 LINE/IG/Threads 內建瀏覽器） -->
+  <div id="exportModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5" style="background: rgba(45, 39, 32, 0.55);">
+    <div class="matte-card w-full max-w-2xl rounded-2xl p-4 sm:p-5 flex flex-col gap-3 max-h-[90vh]">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <h3 class="text-sm sm:text-base font-semibold leading-snug">匯出圖片預覽</h3>
+          <p class="text-xs mt-0.5" style="color: var(--ink-secondary);">
+            手機請直接<strong>長按下方圖片</strong>即可「儲存到照片／加入照片」
+          </p>
+        </div>
+        <button id="btnExportClose" type="button" class="matte-btn px-3 py-1.5 rounded-lg text-xs shrink-0">關閉</button>
+      </div>
+
+      <!-- 內建瀏覽器提醒（偵測到 LINE / IG / Threads 等 WebView 時顯示） -->
+      <div id="exportInAppWarn" class="hidden rounded-xl px-3 py-2 text-xs leading-relaxed border" style="background-color: #ebe0cf; border-color: #c7b193; color: #5c4934;">
+        偵測到目前是 App 內建瀏覽器，直接點下載可能會卡住。建議直接<strong>長按下方圖片儲存到相簿</strong>，或點選選單「以預設瀏覽器開啟（Safari）」。
+      </div>
+
+      <!-- 圖片預覽區（明確允許 iOS 長按呼叫儲存選單） -->
+      <div class="overflow-y-auto flex-1 min-h-0 rounded-xl p-1.5 border" style="border-color: var(--border); background: var(--bg-soft);">
+        <img
+          id="exportPreviewImg"
+          src=""
+          alt="宮格調查匯出預覽"
+          class="w-full h-auto rounded-lg block select-auto"
+          style="-webkit-touch-callout: default; -webkit-user-select: auto;"
+        />
+      </div>
+
+      <!-- 儲存與下載操作列 -->
+      <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+        <button id="btnExportShare" type="button" class="hidden matte-primary px-4 py-2 rounded-xl text-xs sm:text-sm font-medium">
+          分享／儲存到相簿
+        </button>
+        <button id="btnExportDownload" type="button" class="matte-primary px-4 py-2 rounded-xl text-xs sm:text-sm font-medium">
+          下載 PNG 檔案
+        </button>
+      </div>
+    </div>
+  </div>
+
   <script>
     (() => {
       "use strict";
@@ -725,7 +766,13 @@
         modalGenTabs: document.getElementById("modalGenTabs"),
         modalList: document.getElementById("modalList"),
         modalCustomName: document.getElementById("modalCustomName"),
-        btnModalApplyCustom: document.getElementById("btnModalApplyCustom")
+        btnModalApplyCustom: document.getElementById("btnModalApplyCustom"),
+        exportModal: document.getElementById("exportModal"),
+        btnExportClose: document.getElementById("btnExportClose"),
+        exportInAppWarn: document.getElementById("exportInAppWarn"),
+        exportPreviewImg: document.getElementById("exportPreviewImg"),
+        btnExportShare: document.getElementById("btnExportShare"),
+        btnExportDownload: document.getElementById("btnExportDownload")
       };
 
       const state = {
@@ -734,7 +781,11 @@
         size: 9,
         answers: {}, // key: `${modeId}_${index}` -> { name, group, colors, status, statusNote, photoDataUrl? }
         activeCellIndex: null,
-        modalGenFilter: "ALL"
+        modalGenFilter: "ALL",
+        exportBlob: null,
+        exportBlobUrl: "",
+        exportDataUrl: "",
+        exportFilename: "oshi_grid.png"
       };
 
       function notify(msg) {
@@ -1015,254 +1066,363 @@
         const kw = el.modalSearch.value.trim().toLowerCase();
         const base = getGroupMembers(state.group);
         const filtered = kw
-          ? base.filter((x) =>
-              x.name.toLowerCase().includes(kw) ||
-              x.group.toLowerCase().includes(kw) ||
-              (x.formerGroup && x.formerGroup.toLowerCase().includes(kw)) ||
-              (x.statusNote && x.statusNote.toLowerCase().includes(kw))
-            )
+          ? base.filter((x) => {
+              const stLabel = x.status ? (STATUS_LABEL[x.status] || "") : "";
+              const haystack = `${x.name} ${x.group} ${x.formerGroup || ""} ${x.statusNote || ""} ${stLabel}`.toLowerCase();
+              return haystack.includes(kw);
+            })
           : base;
 
-        // 判斷是否具備期別標籤，建立期別快速篩選按鈕
-        const hasGens = state.group !== "ALL" && base.some((x) => extractGenLabel(x) !== "");
-        if (hasGens) {
-          const allGenLabels = Array.from(new Set(base.map((x) => extractGenLabel(x) || "其他")))
-            .sort((a, b) => genSortRank(a) - genSortRank(b));
+        // 依期別（或現役／畢業狀態）將候選成員分組
+        const groups = new Map();
+        filtered.forEach((person) => {
+          const gen = extractGenLabel(person);
+          const groupKey = gen || (person.status === "active" ? "現役成員" : "畢業／脫退／被辭退成員");
+          if (!groups.has(groupKey)) groups.set(groupKey, []);
+          groups.get(groupKey).push(person);
+        });
+
+        const sortedKeys = Array.from(groups.keys()).sort((a, b) => {
+          const rankDiff = genSortRank(a) - genSortRank(b);
+          return rankDiff !== 0 ? rankDiff : a.localeCompare(b, "zh-Hant");
+        });
+
+        if (state.modalGenFilter !== "ALL" && !sortedKeys.includes(state.modalGenFilter)) {
+          state.modalGenFilter = "ALL";
+        }
+
+        // 建立上方期別／狀態快選篩選按鈕
+        el.modalGenTabs.innerHTML = "";
+        if (sortedKeys.length > 1) {
           el.modalGenTabs.classList.remove("hidden");
-          el.modalGenTabs.innerHTML = "";
 
           const allBtn = document.createElement("button");
           allBtn.type = "button";
           allBtn.className = `matte-btn px-2.5 py-1 rounded-lg text-[11px] font-medium ${state.modalGenFilter === "ALL" ? "chip-active" : ""}`;
-          allBtn.textContent = "全部期別";
+          allBtn.textContent = `全部（${filtered.length}）`;
           allBtn.addEventListener("click", () => {
             state.modalGenFilter = "ALL";
             renderModalList();
           });
           el.modalGenTabs.appendChild(allBtn);
 
-          allGenLabels.forEach((gLabel) => {
+          sortedKeys.forEach((key) => {
+            const count = groups.get(key).length;
             const tabBtn = document.createElement("button");
             tabBtn.type = "button";
-            tabBtn.className = `matte-btn px-2.5 py-1 rounded-lg text-[11px] font-medium ${state.modalGenFilter === gLabel ? "chip-active" : ""}`;
-            tabBtn.textContent = gLabel;
+            tabBtn.className = `matte-btn px-2.5 py-1 rounded-lg text-[11px] font-medium ${state.modalGenFilter === key ? "chip-active" : ""}`;
+            tabBtn.textContent = `${key}（${count}）`;
             tabBtn.addEventListener("click", () => {
-              state.modalGenFilter = gLabel;
+              state.modalGenFilter = key;
               renderModalList();
             });
             el.modalGenTabs.appendChild(tabBtn);
           });
         } else {
           el.modalGenTabs.classList.add("hidden");
-          el.modalGenTabs.innerHTML = "";
         }
 
-        const displayList = hasGens && state.modalGenFilter !== "ALL"
-          ? filtered.filter((x) => (extractGenLabel(x) || "其他") === state.modalGenFilter)
-          : filtered;
-
+        // 繪製分區後的成員清單
         el.modalList.innerHTML = "";
-        if (displayList.length === 0) {
-          el.modalList.innerHTML = `<div class="col-span-full text-xs text-center py-6" style="color: var(--ink-muted);">找不到符合的成員，可直接於下方輸入自訂名字</div>`;
+        el.modalList.style.alignContent = "start";
+        if (filtered.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "col-span-full text-center text-xs py-8";
+          empty.style.color = "var(--ink-muted)";
+          empty.textContent = "找不到符合的成員，可直接從下方輸入自訂名字";
+          el.modalList.appendChild(empty);
           return;
         }
 
-        // 依「期別」（或團體／在籍狀態）分組渲染
-        const bucketMap = new Map();
-        displayList.forEach((person) => {
-          let sectionTitle = "";
-          if (state.group === "ALL") {
-            const gen = extractGenLabel(person);
-            sectionTitle = gen ? `${person.group} · ${gen}` : person.group;
-          } else if (hasGens) {
-            sectionTitle = extractGenLabel(person) || "其他";
-          } else {
-            sectionTitle = person.status === "active" ? "現役成員" : "畢業／脫退／被辭退成員";
-          }
-          if (!bucketMap.has(sectionTitle)) bucketMap.set(sectionTitle, []);
-          bucketMap.get(sectionTitle).push(person);
-        });
+        const displayKeys = state.modalGenFilter === "ALL" ? sortedKeys : [state.modalGenFilter];
+        displayKeys.forEach((key) => {
+          const list = groups.get(key) || [];
+          const sectionHeader = document.createElement("div");
+          sectionHeader.className = "col-span-full flex items-center justify-between pt-2 first:pt-0 pb-0.5 text-[11px] font-semibold border-b";
+          sectionHeader.style.color = "var(--ink-secondary)";
+          sectionHeader.style.borderColor = "var(--border)";
+          sectionHeader.innerHTML = `<span>${key}</span><span>${list.length} 人</span>`;
+          el.modalList.appendChild(sectionHeader);
 
-        const entries = Array.from(bucketMap.entries());
-        if (state.group !== "ALL") {
-          entries.sort((a, b) => genSortRank(a[0]) - genSortRank(b[0]));
-        }
-
-        entries.forEach(([sectionTitle, members]) => {
-          const header = document.createElement("div");
-          header.className = "col-span-full flex items-center justify-between pt-2 pb-1 px-1 border-b text-xs font-semibold";
-          header.style.borderColor = "var(--border)";
-          header.style.color = "var(--ink-secondary)";
-          const activeNum = members.filter((x) => x.status === "active").length;
-          const countDesc = activeNum === members.length
-            ? `${members.length} 人`
-            : `現役 ${activeNum} / 共 ${members.length} 筆`;
-          header.innerHTML = `<span>${sectionTitle}</span><span class="text-[11px] font-normal" style="color: var(--ink-muted);">${countDesc}</span>`;
-          el.modalList.appendChild(header);
-
-          members.forEach((person) => {
+          list.forEach((person) => {
             el.modalList.appendChild(createMemberOptionBtn(person));
           });
         });
       }
 
-      // 輔助：繪製圓角矩形路徑
+      // 繪製圓角矩形路徑（供匯出 PNG 卡片與照片裁切使用，相容舊版 iOS Safari）
       function roundRectPath(ctx, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
         ctx.beginPath();
-        ctx.moveTo(x + r, y);
-        ctx.arcTo(x + w, y, x + w, y + h, r);
-        ctx.arcTo(x + w, y + h, x, y + h, r);
-        ctx.arcTo(x, y + h, x, y, r);
-        ctx.arcTo(x, y, x + w, y, r);
+        ctx.moveTo(x + radius, y);
+        ctx.lineTo(x + w - radius, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+        ctx.lineTo(x + w, y + h - radius);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+        ctx.lineTo(x + radius, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+        ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y);
         ctx.closePath();
       }
 
-      // 輔助：非同步載入 DataURL 圖片
+      // 非同步載入圖片（供匯出 PNG 時繪製使用者上傳的成員照片）
       function loadImage(src) {
         return new Promise((resolve, reject) => {
           const img = new Image();
           img.onload = () => resolve(img);
-          img.onerror = reject;
+          img.onerror = () => reject(new Error("圖片載入失敗"));
           img.src = src;
         });
       }
 
-      // 匯出高解析度 PNG 圖片
-      async function exportPng() {
-        const mode = getCurrentMode();
-        const cols = 3;
-        const rows = Math.ceil(state.size / cols);
-        const pad = 42;
-        const gap = 18;
-        const headerH = 74;
-        const cellW = 310;
-        const cellH = 148;
-        const width = pad * 2 + cols * cellW + (cols - 1) * gap;
-        const height = pad * 2 + headerH + rows * cellH + (rows - 1) * gap;
+      // 偵測是否為 App 內建瀏覽器（LINE / IG / Threads / FB / 通用 iOS WKWebView）
+      function isInAppBrowser() {
+        const ua = navigator.userAgent || "";
+        const knownApp = /Line\/|Instagram|FBAN|FBAV|FB_IAB|Barcelona|Threads|MicroMessenger|Twitter|TikTok|Snapchat/i.test(ua);
+        const iosWebView = /iPhone|iPad|iPod/i.test(ua) && /AppleWebKit/i.test(ua) && !/Safari\//i.test(ua) && !/CriOS|FxiOS|EdgiOS/i.test(ua);
+        return knownApp || iosWebView;
+      }
 
-        const scale = 2;
-        const canvas = document.createElement("canvas");
-        canvas.width = width * scale;
-        canvas.height = height * scale;
-        const ctx = canvas.getContext("2d");
-        ctx.scale(scale, scale);
+      // 清理檔名特殊符號，避免 Safari 下載異常或產生空檔
+      function sanitizeFilename(raw) {
+        const cleaned = String(raw || "oshi_grid")
+          .replace(/=/g, "eq_")
+          .replace(/≠/g, "ne_")
+          .replace(/≒/g, "approx_")
+          .replace(/[\\/:*?"<>|!♡♥#%&]+/g, "_")
+          .replace(/\s+/g, "_")
+          .replace(/_+/g, "_")
+          .replace(/^_|_$/g, "");
+        return `${cleaned || "oshi_grid"}.png`;
+      }
 
-        // 背景
-        ctx.fillStyle = "#e5dfd5";
-        ctx.fillRect(0, 0, width, height);
-
-        // 標題區
-        const groupTitle = state.group === "ALL" ? "日本女團綜合" : state.group;
-        ctx.fillStyle = "#3b352e";
-        ctx.font = '600 24px "Noto Sans TC", "Inter", sans-serif';
-        ctx.fillText(`${groupTitle} · ${mode.title}（${state.size} 宮格）`, pad, pad + 26);
-
-        ctx.fillStyle = "#685f54";
-        ctx.font = '400 13px "Noto Sans TC", "Inter", sans-serif';
-        ctx.fillText("日本女團自訂宮格調查", pad, pad + 50);
-
-        // 逐格繪製
-        for (let i = 0; i < state.size; i++) {
-          const r = Math.floor(i / cols);
-          const c = i % cols;
-          const x = pad + c * (cellW + gap);
-          const y = pad + headerH + r * (cellH + gap);
-
-          // 卡片底色與邊框
-          roundRectPath(ctx, x, y, cellW, cellH, 16);
-          ctx.fillStyle = "#eeeae3";
-          ctx.fill();
-          ctx.strokeStyle = "#cfc6b8";
-          ctx.lineWidth = 1.2;
-          ctx.stroke();
-
-          // 題號與題目
-          const prompt = mode.prompts[i] || `題目 ${i + 1}`;
-          ctx.fillStyle = "#685f54";
-          ctx.font = '600 13px "Noto Sans TC", "Inter", sans-serif';
-          ctx.fillText(prompt, x + 16, y + 28, cellW - 56);
-
-          ctx.fillStyle = "#8a7f72";
-          ctx.font = '500 12px "Inter", sans-serif';
-          ctx.fillText(String(i + 1).padStart(2, "0"), x + cellW - 30, y + 28);
-
-          const ans = state.answers[answerKey(i)];
-          if (ans && ans.name) {
-            const hasPhoto = Boolean(ans.photoDataUrl);
-            const textMaxW = hasPhoto ? cellW - 104 : cellW - 32;
-
-            // 成員名稱
-            ctx.fillStyle = "#3b352e";
-            ctx.font = '600 20px "Noto Sans TC", "Inter", sans-serif';
-            ctx.fillText(ans.name, x + 16, y + 92, textMaxW);
-
-            // 應援色圓點（僅在有官方色時繪製）
-            if (Array.isArray(ans.colors) && ans.colors.length > 0) {
-              let dotX = x + 22;
-              const dotY = y + 114;
-              ans.colors.forEach((colKey) => {
-                const meta = COLOR_META[colKey];
-                if (!meta) return;
-                ctx.beginPath();
-                ctx.arc(dotX, dotY, 6, 0, Math.PI * 2);
-                ctx.fillStyle = meta.hex;
-                ctx.fill();
-                ctx.strokeStyle = "rgba(59, 53, 46, 0.3)";
-                ctx.lineWidth = 1;
-                ctx.stroke();
-                dotX += 18;
-              });
-            }
-
-            // 副標（團體、期別、在籍狀態）
-            const sub = buildSubtitle(ans);
-            if (sub) {
-              ctx.fillStyle = "#8a7f72";
-              ctx.font = '400 12px "Noto Sans TC", "Inter", sans-serif';
-              const subY = ans.colors && ans.colors.length > 0 ? y + 134 : y + 118;
-              ctx.fillText(sub, x + 16, subY, textMaxW);
-            }
-
-            // 若有手動上傳照片，以圓角正方形裁切繪製於右側
-            if (hasPhoto) {
-              try {
-                const img = await loadImage(ans.photoDataUrl);
-                const imgSize = 72;
-                const imgX = x + cellW - imgSize - 16;
-                const imgY = y + cellH - imgSize - 16;
-
-                ctx.save();
-                roundRectPath(ctx, imgX, imgY, imgSize, imgSize, 12);
-                ctx.clip();
-
-                const ratio = Math.max(imgSize / img.width, imgSize / img.height);
-                const drawW = img.width * ratio;
-                const drawH = img.height * ratio;
-                const offsetX = imgX + (imgSize - drawW) / 2;
-                const offsetY = imgY + (imgSize - drawH) / 2;
-                ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
-                ctx.restore();
-
-                roundRectPath(ctx, imgX, imgY, imgSize, imgSize, 12);
-                ctx.strokeStyle = "#cfc6b8";
-                ctx.lineWidth = 1;
-                ctx.stroke();
-              } catch {
-                // 圖片繪製失敗時略過不中斷匯出
-              }
-            }
-          } else {
-            ctx.fillStyle = "#a3988a";
-            ctx.font = '400 14px "Noto Sans TC", "Inter", sans-serif';
-            ctx.fillText("（未填寫）", x + 16, y + 96);
-          }
+      // 同步將 DataURL 轉成 Blob（避免部分內建瀏覽器呼叫 canvas.toBlob 時卡死）
+      function dataUrlToBlob(dataUrl) {
+        const parts = String(dataUrl || "").split(",");
+        if (parts.length < 2) return null;
+        const mimeMatch = parts[0].match(/:(.*?);/);
+        const mime = mimeMatch ? mimeMatch[1] : "image/png";
+        const binary = atob(parts[1]);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
         }
+        return new Blob([bytes], { type: mime });
+      }
 
-        const link = document.createElement("a");
-        link.download = `${groupTitle}_${mode.id}_${state.size}格.png`;
-        link.href = canvas.toDataURL("image/png");
-        link.click();
-        notify("已匯出 PNG 圖片");
+      // 建立可用於系統分享選單的 File 物件
+      function createShareFile(blob, filename) {
+        try {
+          if (typeof File === "function" && blob) {
+            return new File([blob], filename, { type: "image/png" });
+          }
+        } catch {
+          return null;
+        }
+        return null;
+      }
+
+      // 判斷瀏覽器是否支援分享 PNG 檔案（iOS Safari 15+ 支援直接存入相簿）
+      function canSharePng(blob, filename) {
+        if (!navigator.share || typeof navigator.canShare !== "function") return false;
+        const file = createShareFile(blob, filename);
+        if (!file) return false;
+        try {
+          return navigator.canShare({ files: [file] });
+        } catch {
+          return false;
+        }
+      }
+
+      // 延遲回收 ObjectURL，確保 Safari 下載管理器有足夠時間讀取完整圖片
+      function revokeExportBlobUrl() {
+        const oldUrl = state.exportBlobUrl;
+        state.exportBlobUrl = "";
+        if (oldUrl) {
+          setTimeout(() => {
+            try {
+              URL.revokeObjectURL(oldUrl);
+            } catch {
+              // 忽略回收例外
+            }
+          }, 5000);
+        }
+      }
+
+      function closeExportModal() {
+        el.exportModal.classList.add("hidden");
+        el.exportPreviewImg.src = "";
+        state.exportBlob = null;
+        state.exportDataUrl = "";
+        revokeExportBlobUrl();
+      }
+
+      // 匯出高解析度 PNG 圖片（改以預覽彈窗呈現，支援長按儲存、系統分享與 Blob 下載）
+      async function exportPng() {
+        el.btnExportPng.disabled = true;
+        const originalText = el.btnExportPng.textContent;
+        el.btnExportPng.textContent = "產生圖片中...";
+
+        try {
+          const mode = getCurrentMode();
+          const cols = 3;
+          const rows = Math.ceil(state.size / cols);
+          const pad = 42;
+          const gap = 18;
+          const headerH = 74;
+          const cellW = 310;
+          const cellH = 148;
+          const width = pad * 2 + cols * cellW + (cols - 1) * gap;
+          const height = pad * 2 + headerH + rows * cellH + (rows - 1) * gap;
+
+          const scale = 2;
+          const canvas = document.createElement("canvas");
+          canvas.width = width * scale;
+          canvas.height = height * scale;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) throw new Error("無法初始化畫布");
+          ctx.scale(scale, scale);
+
+          // 背景
+          ctx.fillStyle = "#e5dfd5";
+          ctx.fillRect(0, 0, width, height);
+
+          // 標題區
+          const groupTitle = state.group === "ALL" ? "日本女團綜合" : state.group;
+          ctx.fillStyle = "#3b352e";
+          ctx.font = '600 24px "Noto Sans TC", "Inter", sans-serif';
+          ctx.fillText(`${groupTitle} · ${mode.title}（${state.size} 宮格）`, pad, pad + 26);
+
+          ctx.fillStyle = "#685f54";
+          ctx.font = '400 13px "Noto Sans TC", "Inter", sans-serif';
+          ctx.fillText("日本女團自訂宮格調查", pad, pad + 50);
+
+          // 逐格繪製
+          for (let i = 0; i < state.size; i++) {
+            const r = Math.floor(i / cols);
+            const c = i % cols;
+            const x = pad + c * (cellW + gap);
+            const y = pad + headerH + r * (cellH + gap);
+
+            // 卡片底色與邊框
+            roundRectPath(ctx, x, y, cellW, cellH, 16);
+            ctx.fillStyle = "#eeeae3";
+            ctx.fill();
+            ctx.strokeStyle = "#cfc6b8";
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+
+            // 題號與題目
+            const prompt = mode.prompts[i] || `題目 ${i + 1}`;
+            ctx.fillStyle = "#685f54";
+            ctx.font = '600 13px "Noto Sans TC", "Inter", sans-serif';
+            ctx.fillText(prompt, x + 16, y + 28, cellW - 56);
+
+            ctx.fillStyle = "#8a7f72";
+            ctx.font = '500 12px "Inter", sans-serif';
+            ctx.fillText(String(i + 1).padStart(2, "0"), x + cellW - 30, y + 28);
+
+            const ans = state.answers[answerKey(i)];
+            if (ans && ans.name) {
+              const hasPhoto = Boolean(ans.photoDataUrl);
+              const textMaxW = hasPhoto ? cellW - 104 : cellW - 32;
+
+              // 成員名稱
+              ctx.fillStyle = "#3b352e";
+              ctx.font = '600 20px "Noto Sans TC", "Inter", sans-serif';
+              ctx.fillText(ans.name, x + 16, y + 92, textMaxW);
+
+              // 應援色圓點（僅在有官方色時繪製）
+              if (Array.isArray(ans.colors) && ans.colors.length > 0) {
+                let dotX = x + 22;
+                const dotY = y + 114;
+                ans.colors.forEach((colKey) => {
+                  const meta = COLOR_META[colKey];
+                  if (!meta) return;
+                  ctx.beginPath();
+                  ctx.arc(dotX, dotY, 6, 0, Math.PI * 2);
+                  ctx.fillStyle = meta.hex;
+                  ctx.fill();
+                  ctx.strokeStyle = "rgba(59, 53, 46, 0.3)";
+                  ctx.lineWidth = 1;
+                  ctx.stroke();
+                  dotX += 18;
+                });
+              }
+
+              // 副標（團體、期別、在籍狀態）
+              const sub = buildSubtitle(ans);
+              if (sub) {
+                ctx.fillStyle = "#8a7f72";
+                ctx.font = '400 12px "Noto Sans TC", "Inter", sans-serif';
+                const subY = ans.colors && ans.colors.length > 0 ? y + 134 : y + 118;
+                ctx.fillText(sub, x + 16, subY, textMaxW);
+              }
+
+              // 若有手動上傳照片，以圓角正方形裁切繪製於右側
+              if (hasPhoto) {
+                try {
+                  const img = await loadImage(ans.photoDataUrl);
+                  const imgSize = 72;
+                  const imgX = x + cellW - imgSize - 16;
+                  const imgY = y + cellH - imgSize - 16;
+
+                  ctx.save();
+                  roundRectPath(ctx, imgX, imgY, imgSize, imgSize, 12);
+                  ctx.clip();
+
+                  const ratio = Math.max(imgSize / img.width, imgSize / img.height);
+                  const drawW = img.width * ratio;
+                  const drawH = img.height * ratio;
+                  const offsetX = imgX + (imgSize - drawW) / 2;
+                  const offsetY = imgY + (imgSize - drawH) / 2;
+                  ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+                  ctx.restore();
+
+                  roundRectPath(ctx, imgX, imgY, imgSize, imgSize, 12);
+                  ctx.strokeStyle = "#cfc6b8";
+                  ctx.lineWidth = 1;
+                  ctx.stroke();
+                } catch {
+                  // 圖片繪製失敗時略過不中斷匯出
+                }
+              }
+            } else {
+              ctx.fillStyle = "#a3988a";
+              ctx.font = '400 14px "Noto Sans TC", "Inter", sans-serif';
+              ctx.fillText("（未填寫）", x + 16, y + 96);
+            }
+          }
+
+          // 同步產生 DataURL（確保 iOS 長按存圖一定成功）與 Blob URL（確保下載不為空檔）
+          revokeExportBlobUrl();
+          const dataUrl = canvas.toDataURL("image/png");
+          const blob = dataUrlToBlob(dataUrl);
+          if (!blob) throw new Error("圖片轉換失敗");
+
+          const filename = sanitizeFilename(`${groupTitle}_${mode.id}_${state.size}格`);
+          state.exportDataUrl = dataUrl;
+          state.exportBlob = blob;
+          state.exportBlobUrl = URL.createObjectURL(blob);
+          state.exportFilename = filename;
+
+          el.exportPreviewImg.src = dataUrl;
+          el.exportInAppWarn.classList.toggle("hidden", !isInAppBrowser());
+
+          const showShare = canSharePng(blob, filename);
+          el.btnExportShare.classList.toggle("hidden", !showShare);
+          el.btnExportDownload.className = showShare
+            ? "matte-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-medium"
+            : "matte-primary px-4 py-2 rounded-xl text-xs sm:text-sm font-medium";
+
+          el.exportModal.classList.remove("hidden");
+        } catch {
+          notify("圖片產生失敗，請縮小上傳照片或改用截圖保存");
+        } finally {
+          el.btnExportPng.disabled = false;
+          el.btnExportPng.textContent = originalText;
+        }
       }
 
       // 事件綁定
@@ -1281,6 +1441,55 @@
       });
 
       el.btnExportPng.addEventListener("click", exportPng);
+
+      el.btnExportClose.addEventListener("click", closeExportModal);
+      el.exportModal.addEventListener("click", (e) => {
+        if (e.target === el.exportModal) closeExportModal();
+      });
+
+      el.btnExportShare.addEventListener("click", async () => {
+        if (!state.exportBlob) {
+          notify("請先重新產生圖片");
+          return;
+        }
+        const file = createShareFile(state.exportBlob, state.exportFilename);
+        if (!file || !navigator.share) {
+          notify("此瀏覽器不支援直接分享，請長按圖片儲存");
+          return;
+        }
+        try {
+          await navigator.share({
+            files: [file],
+            title: "日本女團自訂宮格調查"
+          });
+        } catch (err) {
+          if (err && err.name !== "AbortError") {
+            notify("無法開啟分享選單，請改用長按圖片儲存");
+          }
+        }
+      });
+
+      el.btnExportDownload.addEventListener("click", () => {
+        if (!state.exportBlobUrl) {
+          notify("請先重新產生圖片");
+          return;
+        }
+        const link = document.createElement("a");
+        link.href = state.exportBlobUrl;
+        link.download = state.exportFilename;
+        link.rel = "noopener";
+        link.style.display = "none";
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(() => {
+          if (link.parentNode) link.parentNode.removeChild(link);
+        }, 1000);
+        if (isInAppBrowser()) {
+          notify("若 App 內建瀏覽器無法下載，請直接長按上方圖片儲存到相簿");
+        } else {
+          notify("已觸發下載（若下載清單是空的，請直接長按圖片或點分享鈕）");
+        }
+      });
 
       el.btnModalClose.addEventListener("click", closeModal);
       el.pickerModal.addEventListener("click", (e) => {
